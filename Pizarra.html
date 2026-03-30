@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pizarra Interactiva</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden; /* Evita barras de desplazamiento innecesarias en el iframe */
+            background-color: #e9ecef;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Panel de Herramientas */
+        #toolbar {
+            background-color: #212529;
+            color: white;
+            padding: 10px 20px;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            flex-wrap: wrap;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            z-index: 10;
+        }
+
+        .tool-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        label {
+            font-size: 14px;
+        }
+
+        input[type="color"] {
+            cursor: pointer;
+            border: none;
+            width: 30px;
+            height: 30px;
+            padding: 0;
+            border-radius: 50%;
+        }
+
+        input[type="range"] {
+            cursor: pointer;
+        }
+
+        button {
+            background-color: #495057;
+            color: white;
+            border: none;
+            padding: 8px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            font-size: 14px;
+        }
+
+        button:hover {
+            background-color: #6c757d;
+        }
+
+        button.active {
+            background-color: #0d6efd;
+        }
+
+        button#clearBtn {
+            background-color: #dc3545;
+            margin-left: auto; /* Empuja el botón a la derecha */
+        }
+
+        button#clearBtn:hover {
+            background-color: #bb2d3b;
+        }
+
+        /* Contenedor del Canvas */
+        #canvas-container {
+            flex-grow: 1;
+            position: relative;
+            width: 100%;
+            background-color: white;
+            cursor: crosshair;
+        }
+
+        canvas {
+            display: block;
+            touch-action: none; /* Crucial para evitar que el navegador haga scroll al dibujar en móviles */
+        }
+    </style>
+</head>
+<body>
+
+    <div id="toolbar">
+        <div class="tool-group">
+            <label for="colorPicker">Color:</label>
+            <input type="color" id="colorPicker" value="#000000">
+        </div>
+        
+        <div class="tool-group">
+            <label for="brushSize">Grosor:</label>
+            <input type="range" id="brushSize" min="1" max="50" value="3">
+        </div>
+
+        <button id="drawBtn" class="active">Lápiz</button>
+        <button id="eraserBtn">Borrador</button>
+        <button id="clearBtn">Limpiar Pizarra</button>
+    </div>
+
+    <div id="canvas-container">
+        <canvas id="board"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('board');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('canvas-container');
+
+        // Herramientas UI
+        const colorPicker = document.getElementById('colorPicker');
+        const brushSize = document.getElementById('brushSize');
+        const drawBtn = document.getElementById('drawBtn');
+        const eraserBtn = document.getElementById('eraserBtn');
+        const clearBtn = document.getElementById('clearBtn');
+
+        // Estado de la pizarra
+        let isDrawing = false;
+        let isErasing = false;
+        let lastX = 0;
+        let lastY = 0;
+
+        // Ajustar el tamaño del canvas al contenedor
+        function resizeCanvas() {
+            // Guardar el contenido actual antes de redimensionar
+            const tempCanvas = document.createElement('canvas');
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCanvas.width = canvas.width;
+            tempCanvas.height = canvas.height;
+            tempCtx.drawImage(canvas, 0, 0);
+
+            // Redimensionar
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+
+            // Restaurar contenido y configuración
+            ctx.drawImage(tempCanvas, 0, 0);
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas(); // Inicializar tamaño
+
+        // Calcular coordenadas exactas (vital para iframes)
+        function getCoordinates(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+            const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+
+        // Lógica de dibujo
+        function startDrawing(e) {
+            isDrawing = true;
+            const { x, y } = getCoordinates(e);
+            lastX = x;
+            lastY = y;
+            draw(e); // Dibuja un punto si solo se hace un click
+        }
+
+        function stopDrawing() {
+            isDrawing = false;
+            ctx.beginPath();
+        }
+
+        function draw(e) {
+            if (!isDrawing) return;
+            e.preventDefault(); // Evita comportamientos por defecto como scroll
+
+            const { x, y } = getCoordinates(e);
+
+            ctx.lineWidth = brushSize.value;
+            
+            if (isErasing) {
+                ctx.globalCompositeOperation = "destination-out";
+                ctx.strokeStyle = "rgba(0,0,0,1)";
+            } else {
+                ctx.globalCompositeOperation = "source-over";
+                ctx.strokeStyle = colorPicker.value;
+            }
+
+            ctx.beginPath();
+            ctx.moveTo(lastX, lastY);
+            ctx.lineTo(x, y);
+            ctx.stroke();
+
+            lastX = x;
+            lastY = y;
+        }
+
+        // Eventos de Mouse
+        canvas.addEventListener('mousedown', startDrawing);
+        canvas.addEventListener('mousemove', draw);
+        canvas.addEventListener('mouseup', stopDrawing);
+        canvas.addEventListener('mouseout', stopDrawing);
+
+        // Eventos Táctiles
+        canvas.addEventListener('touchstart', startDrawing, { passive: false });
+        canvas.addEventListener('touchmove', draw, { passive: false });
+        canvas.addEventListener('touchend', stopDrawing);
+        canvas.addEventListener('touchcancel', stopDrawing);
+
+        // Controladores de botones
+        drawBtn.addEventListener('click', () => {
+            isErasing = false;
+            drawBtn.classList.add('active');
+            eraserBtn.classList.remove('active');
+        });
+
+        eraserBtn.addEventListener('click', () => {
+            isErasing = true;
+            eraserBtn.classList.add('active');
+            drawBtn.classList.remove('active');
+        });
+
+        clearBtn.addEventListener('click', () => {
+            if(confirm('¿Estás seguro de limpiar toda la pizarra?')) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
+        });
+    </script>
+</body>
+</html>
